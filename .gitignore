@@ -12,9 +12,20 @@ node_modules
 out
 build
 dist
+# Secrets, keys, and local env files
 *.local
 .env*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+*.kdbx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.ssh/
 *.tsbuildinfo
 next-env.d.ts
 

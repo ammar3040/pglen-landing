@@ -32,7 +32,7 @@ export const SITE_CONFIG = {
     "Added rows, edited cells and deleted records, each highlighted in its own color",
     "Local, Staging and Production connections in one app, one click apart",
     "Schemas, tables, views and columns you can access, with pins for your favorites",
-    "Free for Windows, macOS and Linux — portable PgLens.exe on Windows with no app installer",
+    "Free for Windows, macOS and Linux — direct installers (setup.exe, .dmg, .deb) plus portable options",
     "Private by design: your database data is not sent to or stored on PgLens servers",
     "Cached on your computer for speed, with your own font and colors for the workspace",
   ],
@@ -74,7 +74,7 @@ export const FEATURES: ReadonlyArray<{
   {
     key: "portable",
     title: "Runs where you work",
-    text: "Free for Windows, macOS and Linux. On Windows it is a single portable file.",
+    text: "Direct installers for Windows (setup.exe), macOS (.dmg) and Linux (.deb) — plus portable options.",
   },
   {
     key: "shield",
@@ -118,9 +118,9 @@ export const FAQS = [
       "Yes. PgLens is free on Windows, macOS and Linux. No paid plan is needed to explore tables and track changes.",
   },
   {
-    question: "Do I need to install anything?",
+    question: "How do I install PgLens on Windows, macOS or Linux?",
     answer:
-      "On Windows, PgLens is a portable PgLens.exe with no app installer. macOS and Linux builds are also free. Change tracking requires installing the included SQL tracker in your database.",
+      "Download the direct installer for your OS: setup.exe on Windows (registers in Start Menu & Windows Search), .dmg on macOS (drag to Applications), or .deb / .AppImage on Linux. When a new version is released, PgLens notifies you and links straight to your OS download.",
   },
   {
     question: "How does change tracking work?",

@@ -263,9 +263,31 @@ function unavailableRelease(
   };
 }
 
+function installerPriority(platform: ReleasePlatform, fileName: string): number {
+  const lower = fileName.toLowerCase();
+  if (platform === "windows") {
+    if (lower.includes("setup") && lower.endsWith(".exe")) return 0;
+    if (lower.includes("portable") && lower.endsWith(".exe")) return 1;
+    return 2;
+  }
+  if (platform === "macos") {
+    if (lower.endsWith(".dmg")) return 0;
+    if (lower.endsWith(".zip")) return 1;
+    return 2;
+  }
+  if (lower.endsWith(".deb")) return 0;
+  if (lower.endsWith(".appimage")) return 1;
+  return 2;
+}
+
 function compareEntriesDesc(a: InternalReleaseEntry, b: InternalReleaseEntry): number {
   const vCmp = compareVersions(a.version, b.version);
   if (vCmp !== 0) return vCmp;
+  if (a.platform === b.platform) {
+    const pA = installerPriority(a.platform, a.fileName);
+    const pB = installerPriority(b.platform, b.fileName);
+    if (pA !== pB) return pA - pB;
+  }
   const ta = a.updatedAt ? Date.parse(a.updatedAt) : 0;
   const tb = b.updatedAt ? Date.parse(b.updatedAt) : 0;
   const safeA = Number.isFinite(ta) ? ta : 0;

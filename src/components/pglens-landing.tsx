@@ -52,9 +52,9 @@ const platforms: ReadonlyArray<{
   name: string;
   note: string;
 }> = [
-  { id: "windows", icon: WindowsGlyph, name: "Windows", note: "Portable .exe, no app installer" },
-  { id: "macos", icon: MacGlyph, name: "macOS", note: "Free download for Mac" },
-  { id: "linux", icon: LinuxGlyph, name: "Linux", note: "Free download for Linux" },
+  { id: "windows", icon: WindowsGlyph, name: "Windows", note: "Direct setup.exe installer (Start Menu & Search)" },
+  { id: "macos", icon: MacGlyph, name: "macOS", note: "Direct .dmg app installer (Applications)" },
+  { id: "linux", icon: LinuxGlyph, name: "Linux", note: "Direct .deb installer & AppImage" },
 ];
 
 const ribbonWords = [
@@ -349,6 +349,9 @@ export function PgLensLanding({
               </a>
               <a href="#versions" onClick={closeNav}>
                 Versions
+              </a>
+              <a href="#about" onClick={closeNav}>
+                About
               </a>
               <a href="#faq" onClick={closeNav}>
                 FAQ
@@ -645,6 +648,57 @@ export function PgLensLanding({
         </section>
 
         <VersionHistory history={history} detectedPlatform={detectedPlatform} />
+
+        <section className="section container" id="about" aria-labelledby="about-title">
+          <div className="split-heading reveal">
+            <Brace>About PgLens</Brace>
+            <h2 id="about-title">Built to be clear, private, and free.</h2>
+            <p>
+              PgLens is a desktop PostgreSQL change &amp; diff inspector designed for developers and
+              DBAs who want immediate visibility into what changed — without giving up security or
+              paying for a seat.
+            </p>
+          </div>
+          <div className="cells reveal">
+            <div className="cell">
+              <div className="cell-top">
+                <span>01</span>
+                <FocusIcon size={40} />
+              </div>
+              <h3>About the platform</h3>
+              <p>
+                Connect Local, Staging, and Production databases in one sandboxed app for Windows,
+                macOS, and Linux. Spot added rows, manual SQL edits, sync writes, API updates, and
+                deleted records with exact before/after cell diffs and a cross-table timeline.
+              </p>
+            </div>
+            <div className="cell">
+              <div className="cell-top">
+                <span>02</span>
+                <ShieldIcon size={40} />
+              </div>
+              <h3>Security first</h3>
+              <p>
+                Browsing runs in read-only PostgreSQL transactions. Credentials, pins, and cache
+                stay strictly on your computer — 0 bytes touch PgLens servers. Optional triggers
+                live solely inside an isolated <code>jd_inspector</code> schema (zero extra app
+                tables), redact secret columns automatically, and uninstall cleanly anytime.
+              </p>
+            </div>
+            <div className="cell">
+              <div className="cell-top">
+                <span>03</span>
+                <PortableIcon size={40} />
+              </div>
+              <h3>100% free right now</h3>
+              <p>
+                PgLens is completely free on Windows (direct setup.exe), macOS (.dmg), and Linux
+                (.deb &amp; AppImage) — no paid tier, no login, and no credit card. When a new
+                version ships, the app notifies you and links straight to your OS download.
+              </p>
+            </div>
+          </div>
+        </section>
 
         <section className="faq-section section container" id="faq" aria-labelledby="faq-title">
           <div className="faq-intro reveal">
