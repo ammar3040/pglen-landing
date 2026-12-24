@@ -28,7 +28,13 @@ export function getStorageBucket(): string {
   return process.env.SUPABASE_STORAGE_BUCKET?.trim() || "releases";
 }
 
-export function getDefaultReleasePath(): string {
+export function getDefaultReleasePath(platform: "windows" | "macos" | "linux" = "windows"): string {
+  if (platform === "macos") {
+    return process.env.SUPABASE_MACOS_RELEASE_FILE_PATH?.trim() || "macos/PgLens.dmg";
+  }
+  if (platform === "linux") {
+    return process.env.SUPABASE_LINUX_RELEASE_FILE_PATH?.trim() || "linux/PgLens.AppImage";
+  }
   return process.env.SUPABASE_RELEASE_FILE_PATH?.trim() || "windows/PgLens.exe";
 }
 

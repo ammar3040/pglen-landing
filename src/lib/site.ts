@@ -4,18 +4,21 @@ export const SITE_CONFIG = {
   title: "PgLens — See your PostgreSQL database, clearly",
   defaultTitle: "PgLens — PostgreSQL, in focus",
   description:
-    "Explore every PostgreSQL table and instantly spot row and cell-level changes. PgLens is a free, portable Windows database inspector with local-first privacy.",
+    "Explore every PostgreSQL table and see recent row and cell changes. PgLens is a free database inspector for Windows, macOS and Linux.",
   ogDescription:
-    "A clearer view of PostgreSQL. Explore tables, track changes, and switch environments with a free portable Windows app.",
+    "A clearer view of PostgreSQL. Explore tables, track changes, and switch environments with a free app for Windows, macOS and Linux.",
   author: "PgLens",
   category: "DeveloperApplication",
-  operatingSystem: "Windows",
-  logoPath: "/images/pglens-lens-logo.png",
+  operatingSystem: "Windows, macOS, Linux",
+  logoPath: "/images/pglens-pg-icon.svg",
+  githubUrl: "https://github.com/ammar3040/pglen",
   keywords: [
     "PgLens",
     "PostgreSQL inspector",
     "PostgreSQL GUI",
     "Windows PostgreSQL client",
+    "macOS PostgreSQL client",
+    "Linux PostgreSQL client",
     "portable PostgreSQL tool",
     "PostgreSQL change tracking",
     "database diff viewer",
@@ -26,12 +29,12 @@ export const SITE_CONFIG = {
     "free PostgreSQL viewer",
   ],
   featureList: [
-    "Highlight added rows, modified cells, and deleted records at a glance",
-    "Switch cleanly between Local, Staging, and Production PostgreSQL environments",
-    "Browse accessible schemas, tables, views, and columns with pinning and fast search",
-    "Portable Windows executable (PgLens.exe) with no installer required",
-    "Local-first privacy: database data is never sent to or stored on PgLens servers",
-    "Trigger-captured change history stored inside your own PostgreSQL jd_inspector schema",
+    "Added rows, edited cells and deleted records, each highlighted in its own color",
+    "Local, Staging and Production connections in one app, one click apart",
+    "Schemas, tables, views and columns you can access, with pins for your favorites",
+    "Free for Windows, macOS and Linux — portable PgLens.exe on Windows with no app installer",
+    "Private by design: your database data is not sent to or stored on PgLens servers",
+    "Cached on your computer for speed, with your own font and colors for the workspace",
   ],
 } as const;
 
@@ -46,34 +49,42 @@ export function getSiteUrl(): string {
   return "http://localhost:3000";
 }
 
-export type FeatureType = "changes" | "environments" | "tables";
+export type FeatureKey = "focus" | "environment" | "tables" | "portable" | "shield" | "cache";
 
 export const FEATURES: ReadonlyArray<{
-  type: FeatureType;
-  label: string;
+  key: FeatureKey;
   title: string;
-  description: string;
+  text: string;
 }> = [
   {
-    type: "changes",
-    label: "NOTHING GETS MISSED",
-    title: "Every change, in plain sight.",
-    description:
-      "New rows, edited cells, and deleted records — distinctly highlighted. Recent changes rise to the top, not page 47.",
+    key: "focus",
+    title: "Change tracking",
+    text: "Added rows, edited cells and deleted records, each highlighted in its own color.",
   },
   {
-    type: "environments",
-    label: "ONE APP, EVERY ENVIRONMENT",
-    title: "Local to live. Without the guesswork.",
-    description:
-      "Move between Local, Staging, and Production connections. Stay oriented, wherever your data lives.",
+    key: "environment",
+    title: "Every environment",
+    text: "Local, Staging and Production connections in one app, one click apart.",
   },
   {
-    type: "tables",
-    label: "THE WHOLE PICTURE",
-    title: "All your tables. Zero blind spots.",
-    description:
-      "Explore accessible schemas, tables, views, and columns. Pin your favorites and find the right table in seconds.",
+    key: "tables",
+    title: "All your tables",
+    text: "Schemas, tables, views and columns you can access, with pins for your favorites.",
+  },
+  {
+    key: "portable",
+    title: "Runs where you work",
+    text: "Free for Windows, macOS and Linux. On Windows it is a single portable file.",
+  },
+  {
+    key: "shield",
+    title: "Private by design",
+    text: "Your database data is not stored on PgLens servers.",
+  },
+  {
+    key: "cache",
+    title: "Fast and yours",
+    text: "Cached on your computer for speed, with your own font and colors for the workspace.",
   },
 ];
 
@@ -81,17 +92,17 @@ export const HOW_IT_WORKS_STEPS = [
   {
     key: "portable",
     title: "Download & open",
-    text: "One portable Windows executable. No installer, no complicated app setup.",
+    text: "Get the free app for Windows, macOS or Linux and open it.",
   },
   {
     key: "environments",
     title: "Connect your database",
-    text: "Add your PostgreSQL connection. Choose Local, Staging, or Production.",
+    text: "Add your PostgreSQL connection and label it Local, Staging or Production.",
   },
   {
     key: "focus",
     title: "See what’s changing",
-    text: "Enable the SQL tracker, explore your tables, and bring recent changes into focus.",
+    text: "Run the included SQL tracker on the tables you care about, and their recent changes come into focus.",
   },
 ] as const;
 
@@ -99,17 +110,17 @@ export const FAQS = [
   {
     question: "Does PgLens store my database data on its servers?",
     answer:
-      "No. PgLens does not send your database data to or store it on PgLens servers. Your preferences and in-memory cache stay on your own PC. Change-tracking history stays in the jd_inspector schema of your own PostgreSQL database, whether it is local, staging, or production.",
+      "No. PgLens does not send your database data to or store it on PgLens servers. Your preferences and cache stay on your own computer. Change-tracking history stays in jd_inspector, a schema the tracker adds to your own PostgreSQL database, whether it is local, staging, or production.",
   },
   {
-    question: "Is PgLens really free?",
+    question: "Is PgLens really free, and where does it run?",
     answer:
-      "Yes. PgLens is being made publicly available for free. No paid plan is needed to explore tables and track changes.",
+      "Yes. PgLens is free on Windows, macOS and Linux. No paid plan is needed to explore tables and track changes.",
   },
   {
     question: "Do I need to install anything?",
     answer:
-      "PgLens is a portable Windows application. Download PgLens.exe and run it — no app installer needed. PostgreSQL change tracking requires the included SQL tracker to be installed in your database.",
+      "On Windows, PgLens is a portable PgLens.exe with no app installer. macOS and Linux builds are also free. Change tracking requires installing the included SQL tracker in your database.",
   },
   {
     question: "How does change tracking work?",
@@ -119,6 +130,6 @@ export const FAQS = [
   {
     question: "Can I connect to more than one environment?",
     answer:
-      "Yes. Manage Local, Staging, and Live/Production connections in the Connections window and switch between them inside the app.",
+      "Yes. Manage Local, Staging, and Production (live) connections in the Connections window and switch between them inside the app.",
   },
 ] as const;

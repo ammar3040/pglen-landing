@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 
 export const alt = "PgLens — Every table. Every change. In focus.";
@@ -6,6 +8,11 @@ export const size = {
   height: 630,
 };
 export const contentType = "image/png";
+
+const logoPngBase64 = readFileSync(
+  path.join(process.cwd(), "public", "images", "pglens-pg-icon.png"),
+).toString("base64");
+const logoDataUri = `data:image/png;base64,${logoPngBase64}`;
 
 export default function OpenGraphImage() {
   return new ImageResponse(
@@ -28,23 +35,14 @@ export default function OpenGraphImage() {
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <div
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 14,
-                border: "2px solid rgba(92, 225, 169, 0.55)",
-                background: "rgba(92, 225, 169, 0.1)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#5ce1a9",
-                fontSize: 28,
-                fontWeight: 700,
-              }}
-            >
-              P
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={logoDataUri}
+              alt="PgLens"
+              width={52}
+              height={52}
+              style={{ objectFit: "contain" }}
+            />
             <div style={{ display: "flex", fontSize: 36, letterSpacing: "-1.2px" }}>
               <span style={{ fontWeight: 700 }}>Pg</span>
               <span style={{ fontWeight: 400, color: "#dce6e3" }}>Lens</span>
@@ -65,7 +63,7 @@ export default function OpenGraphImage() {
               fontWeight: 500,
             }}
           >
-            Free · Portable · Windows
+            Free · Windows · macOS · Linux
           </div>
         </div>
 
@@ -92,7 +90,7 @@ export default function OpenGraphImage() {
             }}
           >
             Explore every PostgreSQL table, spot row and cell-level changes instantly, and keep
-            your data local on your PC.
+            your data local on your computer.
           </div>
         </div>
 

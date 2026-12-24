@@ -1,5 +1,6 @@
 -- Run this script in the Supabase SQL Editor to set up release storage and metadata for PgLens.
--- Note: Keep your uploaded executable inside the private `releases` bucket (e.g. `windows/PgLens.exe`)
+-- Note: Keep your uploaded executable inside the private `releases` bucket (e.g. `windows/PgLens.exe`,
+-- `macos/PgLens.dmg`, or `linux/PgLens.AppImage`)
 -- and configure SUPABASE_SERVICE_ROLE_KEY on the Next.js server so /api/download signs short-lived URLs.
 
 -- 1) Create the private Storage bucket (safe to re-run).
@@ -11,7 +12,7 @@ on conflict (id) do nothing;
 create table if not exists public.app_releases (
   id uuid primary key default gen_random_uuid(),
   version text not null,
-  platform text not null default 'windows' check (platform in ('windows')),
+  platform text not null default 'windows' check (platform in ('windows', 'macos', 'linux')),
   file_path text not null,
   file_name text not null default 'PgLens.exe',
   file_size_bytes bigint,

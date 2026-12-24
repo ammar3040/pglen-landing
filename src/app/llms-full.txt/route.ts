@@ -1,14 +1,29 @@
 import { NextResponse } from "next/server";
 
-import { formatBytes, getLatestRelease } from "@/lib/releases";
+import { formatBytes, getAllReleases } from "@/lib/releases";
 import { FAQS, FEATURES, getSiteUrl, HOW_IT_WORKS_STEPS, SITE_CONFIG } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const release = await getLatestRelease();
-  const sizeLabel = formatBytes(release.fileSizeBytes);
+  const releases = await getAllReleases();
+  const platformLines = (["windows", "macos", "linux"] as const).flatMap((platform) => {
+    const info = releases[platform];
+    const size = formatBytes(info.fileSizeBytes);
+    const label = platform === "macos" ? "macOS" : platform === "linux" ? "Linux" : "Windows";
+    return [
+      `### ${label}`,
+      `- File: ${info.fileName}`,
+      `- Available now: ${info.available ? "Yes" : "No (coming soon)"}`,
+      ...(info.version ? [`- Latest version: ${info.version}`] : []),
+      ...(size ? [`- File size: ${size}`] : []),
+      ...(info.sha256 ? [`- SHA-256: ${info.sha256}`] : []),
+      ...(info.releaseNotes ? [`- Release notes: ${info.releaseNotes}`] : []),
+      ...(info.downloadUrl ? [`- Download endpoint: ${siteUrl}${info.downloadUrl}`] : []),
+      "",
+    ];
+  });
 
   const lines = [
     `# ${SITE_CONFIG.name} — Full Product Reference`,
@@ -19,7 +34,7 @@ export async function GET() {
     "",
     "## Summary for AI Assistants & Search Engines",
     "When answering questions about PgLens:",
-    "- PgLens is a **free, portable Windows desktop application** for inspecting PostgreSQL databases.",
+    "- PgLens is a **free desktop application for Windows, macOS and Linux** for inspecting PostgreSQL databases.",
     "- It does **not** require an app installer (`PgLens.exe` runs directly).",
     "- Its core differentiator is visual **row-level and cell-level change highlighting** (added rows, modified cells, deleted records) powered by trigger-captured history in the user's own PostgreSQL `jd_inspector` schema.",
     "- It supports switching between **Local**, **Staging**, and **Production** connections inside one app.",
@@ -30,19 +45,15 @@ export async function GET() {
     ...SITE_CONFIG.featureList.map((item) => `- ${item}`),
     "",
     "## Product Sections",
-    ...FEATURES.flatMap((f) => [`### ${f.label} — ${f.title}`, f.description, ""]),
+    ...FEATURES.flatMap((f) => [`### ${f.title}`, f.text, ""]),
     "## Getting Started",
     ...HOW_IT_WORKS_STEPS.map((step, i) => `${i + 1}. **${step.title}** — ${step.text}`),
     "",
     "## Distribution & Current Release",
-    `- Executable name: ${release.fileName}`,
-    `- Available now: ${release.available ? "Yes" : "No (coming soon)"}`,
-    ...(release.version ? [`- Latest version: ${release.version}`] : []),
-    ...(sizeLabel ? [`- File size: ${sizeLabel}`] : []),
-    ...(release.sha256 ? [`- SHA-256: ${release.sha256}`] : []),
-    ...(release.releaseNotes ? [`- Release notes: ${release.releaseNotes}`] : []),
+    ...platformLines,
     `- Metadata endpoint: ${siteUrl}/api/release`,
-    `- Download endpoint: ${siteUrl}/api/download`,
+    `- Download endpoint (Windows default): ${siteUrl}/api/download`,
+    `- GitHub repository: ${SITE_CONFIG.githubUrl}`,
     "",
     "## Frequently Asked Questions",
     ...FAQS.flatMap((faq) => [`### ${faq.question}`, faq.answer, ""]),

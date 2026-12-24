@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { PgLensLanding } from "@/components/pglens-landing";
-import { getLatestRelease } from "@/lib/releases";
+import { getAllReleases } from "@/lib/releases";
 import { FAQS, getSiteUrl, SITE_CONFIG } from "@/lib/site";
 
 export const revalidate = 60;
@@ -32,7 +32,8 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const siteUrl = getSiteUrl();
-  const release = await getLatestRelease();
+  const releases = await getAllReleases();
+  const release = releases.windows;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -42,6 +43,7 @@ export default async function HomePage() {
         "@id": `${siteUrl}/#organization`,
         name: SITE_CONFIG.name,
         url: `${siteUrl}/`,
+        sameAs: [SITE_CONFIG.githubUrl],
         logo: {
           "@type": "ImageObject",
           url: `${siteUrl}${SITE_CONFIG.logoPath}`,
@@ -107,7 +109,7 @@ export default async function HomePage() {
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
         }}
       />
-      <PgLensLanding initialRelease={release} />
+      <PgLensLanding initialRelease={release} initialReleases={releases} />
     </>
   );
 }

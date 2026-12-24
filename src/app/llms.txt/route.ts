@@ -1,18 +1,24 @@
 import { NextResponse } from "next/server";
 
-import { formatBytes, getLatestRelease } from "@/lib/releases";
+import { formatBytes, getAllReleases } from "@/lib/releases";
 import { FAQS, FEATURES, getSiteUrl, HOW_IT_WORKS_STEPS, SITE_CONFIG } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const release = await getLatestRelease();
+  const releases = await getAllReleases();
+  const release = releases.windows;
   const sizeLabel = formatBytes(release.fileSizeBytes);
 
-  const releaseLine = release.available
-    ? `- Status: Available for free download (${release.fileName}${release.version ? ` v${release.version}` : ""}${sizeLabel ? `, ${sizeLabel}` : ""})`
-    : `- Status: Free portable Windows release coming soon (PgLens.exe)`;
+  const releaseLines = (["windows", "macos", "linux"] as const).map((platform) => {
+    const info = releases[platform];
+    const size = formatBytes(info.fileSizeBytes);
+    const label = platform === "macos" ? "macOS" : platform === "linux" ? "Linux" : "Windows";
+    return info.available
+      ? `- ${label}: Available (${info.fileName}${info.version ? ` v${info.version}` : ""}${size ? `, ${size}` : ""}) — ${siteUrl}${info.downloadUrl}`
+      : `- ${label}: Coming soon (${info.fileName})`;
+  });
 
   const lines = [
     `# ${SITE_CONFIG.name}`,
@@ -23,14 +29,16 @@ export async function GET() {
     "",
     "## Key Facts",
     "- Price: 100% free (no paid tier required)",
-    "- Platform: Windows (portable single executable, no app installer required)",
+    "- Platform: Windows, macOS and Linux (portable PgLens.exe on Windows, no app installer required)",
     "- Database: PostgreSQL (Local, Staging, and Production connections)",
     "- Privacy: Local-first. PgLens never sends or stores your database data on PgLens servers.",
     "- Change Tracking: Reads trigger-captured history stored inside your own database's `jd_inspector` schema.",
-    releaseLine,
+    `- GitHub Repository: ${SITE_CONFIG.githubUrl}`,
+    ...releaseLines,
+    ...(release.available && sizeLabel ? [`- Windows File Size: ${sizeLabel}`] : []),
     "",
     "## Core Features",
-    ...FEATURES.map((f) => `- **${f.title}**: ${f.description}`),
+    ...FEATURES.map((f) => `- **${f.title}**: ${f.text}`),
     "",
     "## How It Works",
     ...HOW_IT_WORKS_STEPS.map((step, i) => `${i + 1}. **${step.title}**: ${step.text}`),
@@ -39,10 +47,17 @@ export async function GET() {
     ...FAQS.flatMap((faq) => [`### ${faq.question}`, faq.answer, ""]),
     "## Links",
     `- [Homepage](${siteUrl}/): Interactive sample preview and product overview`,
+    `- [GitHub Repository](${SITE_CONFIG.githubUrl}): Source code and desktop releases`,
     `- [Full LLM Context](${siteUrl}/llms-full.txt): Complete product reference`,
-    `- [Release Metadata API](${siteUrl}/api/release): JSON status of the latest Windows release`,
-    ...(release.available
-      ? [`- [Download Windows Executable](${siteUrl}/api/download): Direct download (${release.fileName})`]
+    `- [Release Metadata API](${siteUrl}/api/release): JSON status of Windows, macOS, and Linux releases`,
+    ...(releases.windows.available
+      ? [`- [Download Windows](${siteUrl}${releases.windows.downloadUrl}): ${releases.windows.fileName}`]
+      : []),
+    ...(releases.macos.available
+      ? [`- [Download macOS](${siteUrl}${releases.macos.downloadUrl}): ${releases.macos.fileName}`]
+      : []),
+    ...(releases.linux.available
+      ? [`- [Download Linux](${siteUrl}${releases.linux.downloadUrl}): ${releases.linux.fileName}`]
       : []),
     `- [Sitemap](${siteUrl}/sitemap.xml)`,
     "",

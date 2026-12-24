@@ -6,6 +6,16 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase/server";
 
+export type ReleasePlatform = "windows" | "macos" | "linux";
+
+export const RELEASE_PLATFORMS: readonly ReleasePlatform[] = ["windows", "macos", "linux"];
+
+export const DEFAULT_PLATFORM_FILES: Record<ReleasePlatform, string> = {
+  windows: "PgLens.exe",
+  macos: "PgLens.dmg",
+  linux: "PgLens.AppImage",
+};
+
 export interface PublicReleaseInfo {
   configured: boolean;
   available: boolean;
@@ -20,6 +30,8 @@ export interface PublicReleaseInfo {
   updatedAt: string | null;
 }
 
+export type PlatformReleaseMap = Record<ReleasePlatform, PublicReleaseInfo>;
+
 interface ResolvedRelease extends PublicReleaseInfo {
   id: string | null;
   filePath: string | null;
@@ -27,6 +39,7 @@ interface ResolvedRelease extends PublicReleaseInfo {
 
 interface AppReleaseRow {
   id: string;
+  platform: string;
   version: string | null;
   file_path: string;
   file_name: string | null;
@@ -37,6 +50,14 @@ interface AppReleaseRow {
   created_at: string | null;
 }
 
+export function isValidPlatform(raw: string | null | undefined): raw is ReleasePlatform {
+  return raw === "windows" || raw === "macos" || raw === "linux";
+}
+
+export function getDownloadHref(platform: ReleasePlatform): string {
+  return platform === "windows" ? "/api/download" : `/api/download?platform=${platform}`;
+}
+
 export function isValidStoragePath(rawPath: string): boolean {
   if (!rawPath || rawPath.startsWith("/") || rawPath.includes("\\")) return false;
   if (/[\u0000-\u001f\u007f]/.test(rawPath)) return false;
@@ -44,9 +65,9 @@ export function isValidStoragePath(rawPath: string): boolean {
   return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
 
-function getFileNameFromPath(filePath: string): string {
+function getFileNameFromPath(filePath: string, fallback: string): string {
   const parts = filePath.split("/");
-  return parts[parts.length - 1] || "PgLens.exe";
+  return parts[parts.length - 1] || fallback;
 }
 
 export function formatBytes(bytes: number | null): string | null {
@@ -62,7 +83,11 @@ export function formatBytes(bytes: number | null): string | null {
   return `${value.toFixed(precision)} ${units[unitIndex]}`;
 }
 
-function unavailableRelease(configured: boolean, fileName = "PgLens.exe"): ResolvedRelease {
+function unavailableRelease(
+  configured: boolean,
+  platform: ReleasePlatform = "windows",
+  fileName?: string,
+): ResolvedRelease {
   return {
     configured,
     available: false,
@@ -70,7 +95,7 @@ function unavailableRelease(configured: boolean, fileName = "PgLens.exe"): Resol
     id: null,
     filePath: null,
     version: null,
-    fileName,
+    fileName: fileName || DEFAULT_PLATFORM_FILES[platform],
     fileSizeBytes: null,
     sha256: null,
     releaseNotes: null,
@@ -80,66 +105,55 @@ function unavailableRelease(configured: boolean, fileName = "PgLens.exe"): Resol
   };
 }
 
-async function resolveLatestReleaseInternal(): Promise<ResolvedRelease> {
-  const defaultPath = getDefaultReleasePath();
-  const fallbackName = isValidStoragePath(defaultPath)
-    ? getFileNameFromPath(defaultPath)
-    : "PgLens.exe";
+function toPublicRelease(resolved: ResolvedRelease): PublicReleaseInfo {
+  return {
+    configured: resolved.configured,
+    available: resolved.available,
+    source: resolved.source,
+    version: resolved.version,
+    fileName: resolved.fileName,
+    fileSizeBytes: resolved.fileSizeBytes,
+    sha256: resolved.sha256,
+    releaseNotes: resolved.releaseNotes,
+    downloadUrl: resolved.downloadUrl,
+    downloadCount: resolved.downloadCount,
+    updatedAt: resolved.updatedAt,
+  };
+}
 
-  if (!isSupabaseConfigured()) {
-    return unavailableRelease(false, fallbackName);
-  }
+function rowToResolved(row: AppReleaseRow, platform: ReleasePlatform): ResolvedRelease {
+  return {
+    configured: true,
+    available: true,
+    source: "database",
+    id: row.id,
+    filePath: row.file_path,
+    version: row.version,
+    fileName: row.file_name || getFileNameFromPath(row.file_path, DEFAULT_PLATFORM_FILES[platform]),
+    fileSizeBytes: typeof row.file_size_bytes === "number" ? row.file_size_bytes : null,
+    sha256: row.sha256,
+    releaseNotes: row.release_notes,
+    downloadUrl: getDownloadHref(platform),
+    downloadCount: typeof row.download_count === "number" ? row.download_count : null,
+    updatedAt: row.created_at,
+  };
+}
+
+async function resolveStorageFallback(platform: ReleasePlatform): Promise<ResolvedRelease> {
+  const defaultPath = getDefaultReleasePath(platform);
+  const fallbackName = isValidStoragePath(defaultPath)
+    ? getFileNameFromPath(defaultPath, DEFAULT_PLATFORM_FILES[platform])
+    : DEFAULT_PLATFORM_FILES[platform];
 
   const supabase = createSupabaseServerClient();
-  if (!supabase) {
-    return unavailableRelease(false, fallbackName);
+  if (!supabase || !isValidStoragePath(defaultPath)) {
+    return unavailableRelease(Boolean(supabase), platform, fallbackName);
   }
 
   const bucket = getStorageBucket();
-
-  // 1) Prefer the metadata table (`public.app_releases`) when present and populated.
-  try {
-    const { data, error } = await supabase
-      .from("app_releases")
-      .select(
-        "id, version, file_path, file_name, file_size_bytes, sha256, release_notes, download_count, created_at",
-      )
-      .eq("platform", "windows")
-      .eq("is_latest", true)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle<AppReleaseRow>();
-
-    if (!error && data && isValidStoragePath(data.file_path)) {
-      return {
-        configured: true,
-        available: true,
-        source: "database",
-        id: data.id,
-        filePath: data.file_path,
-        version: data.version,
-        fileName: data.file_name || getFileNameFromPath(data.file_path),
-        fileSizeBytes:
-          typeof data.file_size_bytes === "number" ? data.file_size_bytes : null,
-        sha256: data.sha256,
-        releaseNotes: data.release_notes,
-        downloadUrl: "/api/download",
-        downloadCount: typeof data.download_count === "number" ? data.download_count : null,
-        updatedAt: data.created_at,
-      };
-    }
-  } catch {
-    // Table may not exist yet; fall through to direct Storage lookup.
-  }
-
-  // 2) Fallback: check Supabase Storage directly for SUPABASE_RELEASE_FILE_PATH.
-  if (!isValidStoragePath(defaultPath)) {
-    return unavailableRelease(true, "PgLens.exe");
-  }
-
   const lastSlash = defaultPath.lastIndexOf("/");
   const folder = lastSlash >= 0 ? defaultPath.slice(0, lastSlash) : "";
-  const fileName = getFileNameFromPath(defaultPath);
+  const fileName = getFileNameFromPath(defaultPath, DEFAULT_PLATFORM_FILES[platform]);
 
   try {
     const { data: items, error: listError } = await supabase.storage
@@ -162,7 +176,7 @@ async function resolveLatestReleaseInternal(): Promise<ResolvedRelease> {
           fileSizeBytes: size,
           sha256: null,
           releaseNotes: null,
-          downloadUrl: "/api/download",
+          downloadUrl: getDownloadHref(platform),
           downloadCount: null,
           updatedAt: match.updated_at ?? match.created_at ?? null,
         };
@@ -192,7 +206,7 @@ async function resolveLatestReleaseInternal(): Promise<ResolvedRelease> {
             fileSizeBytes: Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : null,
             sha256: null,
             releaseNotes: null,
-            downloadUrl: "/api/download",
+            downloadUrl: getDownloadHref(platform),
             downloadCount: null,
             updatedAt: head.headers.get("last-modified"),
           };
@@ -203,23 +217,112 @@ async function resolveLatestReleaseInternal(): Promise<ResolvedRelease> {
     // Storage not ready or unreachable; return unavailable gracefully.
   }
 
-  return unavailableRelease(true, fileName);
+  return unavailableRelease(true, platform, fileName);
 }
 
-export async function getLatestRelease(): Promise<PublicReleaseInfo> {
-  const resolved = await resolveLatestReleaseInternal();
+async function resolveLatestReleaseInternal(
+  platform: ReleasePlatform = "windows",
+): Promise<ResolvedRelease> {
+  const defaultPath = getDefaultReleasePath(platform);
+  const fallbackName = isValidStoragePath(defaultPath)
+    ? getFileNameFromPath(defaultPath, DEFAULT_PLATFORM_FILES[platform])
+    : DEFAULT_PLATFORM_FILES[platform];
+
+  if (!isSupabaseConfigured()) {
+    return unavailableRelease(false, platform, fallbackName);
+  }
+
+  const supabase = createSupabaseServerClient();
+  if (!supabase) {
+    return unavailableRelease(false, platform, fallbackName);
+  }
+
+  // 1) Prefer the metadata table (`public.app_releases`) when present and populated.
+  try {
+    const { data, error } = await supabase
+      .from("app_releases")
+      .select(
+        "id, platform, version, file_path, file_name, file_size_bytes, sha256, release_notes, download_count, created_at",
+      )
+      .eq("platform", platform)
+      .eq("is_latest", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<AppReleaseRow>();
+
+    if (!error && data && isValidStoragePath(data.file_path)) {
+      return rowToResolved(data, platform);
+    }
+  } catch {
+    // Table may not exist yet; fall through to direct Storage lookup.
+  }
+
+  // 2) Fallback: check Supabase Storage directly for this platform's default path.
+  return resolveStorageFallback(platform);
+}
+
+export async function getLatestRelease(
+  platform: ReleasePlatform = "windows",
+): Promise<PublicReleaseInfo> {
+  const resolved = await resolveLatestReleaseInternal(platform);
+  return toPublicRelease(resolved);
+}
+
+export async function getAllReleases(): Promise<PlatformReleaseMap> {
+  if (!isSupabaseConfigured()) {
+    return {
+      windows: toPublicRelease(unavailableRelease(false, "windows")),
+      macos: toPublicRelease(unavailableRelease(false, "macos")),
+      linux: toPublicRelease(unavailableRelease(false, "linux")),
+    };
+  }
+
+  const supabase = createSupabaseServerClient();
+  if (!supabase) {
+    return {
+      windows: toPublicRelease(unavailableRelease(false, "windows")),
+      macos: toPublicRelease(unavailableRelease(false, "macos")),
+      linux: toPublicRelease(unavailableRelease(false, "linux")),
+    };
+  }
+
+  const resolved: Partial<Record<ReleasePlatform, ResolvedRelease>> = {};
+
+  try {
+    const { data, error } = await supabase
+      .from("app_releases")
+      .select(
+        "id, platform, version, file_path, file_name, file_size_bytes, sha256, release_notes, download_count, created_at",
+      )
+      .eq("is_latest", true)
+      .order("created_at", { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      for (const row of data as AppReleaseRow[]) {
+        if (
+          isValidPlatform(row.platform) &&
+          !resolved[row.platform] &&
+          isValidStoragePath(row.file_path)
+        ) {
+          resolved[row.platform] = rowToResolved(row, row.platform);
+        }
+      }
+    }
+  } catch {
+    // Table may not exist yet; fall through to direct Storage lookup for each platform.
+  }
+
+  const missing = RELEASE_PLATFORMS.filter((platform) => !resolved[platform]);
+  await Promise.all(
+    missing.map(async (platform) => {
+      resolved[platform] = await resolveStorageFallback(platform);
+    }),
+  );
+
   return {
-    configured: resolved.configured,
-    available: resolved.available,
-    source: resolved.source,
-    version: resolved.version,
-    fileName: resolved.fileName,
-    fileSizeBytes: resolved.fileSizeBytes,
-    sha256: resolved.sha256,
-    releaseNotes: resolved.releaseNotes,
-    downloadUrl: resolved.downloadUrl,
-    downloadCount: resolved.downloadCount,
-    updatedAt: resolved.updatedAt,
+    windows: toPublicRelease(resolved.windows ?? unavailableRelease(true, "windows")),
+    macos: toPublicRelease(resolved.macos ?? unavailableRelease(true, "macos")),
+    linux: toPublicRelease(resolved.linux ?? unavailableRelease(true, "linux")),
   };
 }
 
@@ -231,7 +334,9 @@ export type DownloadResolution =
       message: string;
     };
 
-export async function resolveReleaseDownload(): Promise<DownloadResolution> {
+export async function resolveReleaseDownload(
+  platform: ReleasePlatform = "windows",
+): Promise<DownloadResolution> {
   if (!isSupabaseConfigured()) {
     return {
       ok: false,
@@ -241,13 +346,12 @@ export async function resolveReleaseDownload(): Promise<DownloadResolution> {
     };
   }
 
-  const release = await resolveLatestReleaseInternal();
+  const release = await resolveLatestReleaseInternal(platform);
   if (!release.available || !release.filePath) {
     return {
       ok: false,
       code: "release_not_found",
-      message:
-        "No Windows release is currently available in Supabase Storage. Upload PgLens.exe to your configured bucket.",
+      message: `No ${platform} release is currently available in Supabase Storage. Upload ${DEFAULT_PLATFORM_FILES[platform]} to your configured bucket.`,
     };
   }
 
