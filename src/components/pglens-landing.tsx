@@ -371,6 +371,12 @@ export function PgLensLanding({
               Your data stays with you. Nothing is stored on PgLens servers.
             </p>
             <dl className="hero-facts">
+              {latestVersion ? (
+                <>
+                  <dt>Version</dt>
+                  <dd>v{latestVersion}</dd>
+                </>
+              ) : null}
               <dt>Price</dt>
               <dd>Free</dd>
               <dt>Platforms</dt>
@@ -610,7 +616,9 @@ export function PgLensLanding({
             Download PgLens for free
             <ArrowRight size={18} />
           </button>
-          <span className="finale-note">Windows · macOS · Linux · Completely free</span>
+          <span className="finale-note">
+            Windows · macOS · Linux{latestVersion ? ` · v${latestVersion}` : ""} · Completely free
+          </span>
           <div className="finale-ghost" data-scroll aria-hidden="true">
             <span>&gt;</span> PgLens
           </div>
