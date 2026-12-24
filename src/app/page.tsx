@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
 import { PgLensLanding } from "@/components/pglens-landing";
-import { getAllReleases } from "@/lib/releases";
+import { getReleaseCatalog } from "@/lib/releases";
 import { FAQS, getSiteUrl, SITE_CONFIG } from "@/lib/site";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
@@ -32,7 +32,8 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const siteUrl = getSiteUrl();
-  const releases = await getAllReleases();
+  const catalog = await getReleaseCatalog();
+  const releases = catalog.platforms;
   const release = releases.windows;
 
   const jsonLd = {
@@ -78,7 +79,9 @@ export default async function HomePage() {
         publisher: {
           "@id": `${siteUrl}/#organization`,
         },
-        ...(release.version ? { softwareVersion: release.version } : {}),
+        ...(catalog.latestVersion ?? release.version
+          ? { softwareVersion: catalog.latestVersion ?? release.version }
+          : {}),
         ...(release.available && release.downloadUrl
           ? { downloadUrl: `${siteUrl}${release.downloadUrl}` }
           : {}),
@@ -109,7 +112,12 @@ export default async function HomePage() {
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
         }}
       />
-      <PgLensLanding initialRelease={release} initialReleases={releases} />
+      <PgLensLanding
+        initialRelease={release}
+        initialReleases={releases}
+        initialHistory={catalog.history}
+        initialLatestVersion={catalog.latestVersion}
+      />
     </>
   );
 }

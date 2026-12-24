@@ -2,7 +2,16 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PgLensLanding } from "@/components/pglens-landing";
-import { formatBytes, isValidStoragePath, type PublicReleaseInfo } from "@/lib/releases";
+import {
+  compareVersions,
+  extractVersionFromFileName,
+  formatBytes,
+  isAllowedInstallerFile,
+  isValidStoragePath,
+  isValidUuid,
+  type PublicReleaseInfo,
+  type ReleaseHistoryEntry,
+} from "@/lib/releases";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,11 +47,13 @@ const liveRelease: PublicReleaseInfo = {
 
 describe("PgLens landing page", () => {
   it("renders the new hero, interactive preview, product tour, and coming-soon dialog", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(unavailableRelease), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(unavailableRelease), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
     );
 
     const { container } = render(<PgLensLanding initialRelease={unavailableRelease} />);
@@ -84,22 +95,30 @@ describe("PgLens landing page", () => {
   });
 
   it("shows live Supabase release metadata and download link when available", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(liveRelease), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(liveRelease), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
     );
 
     render(<PgLensLanding initialRelease={liveRelease} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Download free/i }));
+    // OS detection automatically turns the hero CTA into a direct download link for Windows in jsdom
+    expect(screen.getByRole("link", { name: /Download for Windows v1\.2\.0/i })).toHaveAttribute(
+      "href",
+      "/api/download",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Get PgLens/i }));
 
     await waitFor(() => {
       expect(screen.getByText("PgLens downloads · v1.2.0")).toBeInTheDocument();
     });
     expect(screen.getByText("Latest portable Windows build.")).toBeInTheDocument();
-    expect(screen.getByText("Ready · 18 MB")).toBeInTheDocument();
+    expect(screen.getByText("v1.2.0 · Ready · 18 MB")).toBeInTheDocument();
     expect(screen.getByText("SHA-256: abc123def456")).toBeInTheDocument();
     const winLinks = within(screen.getByRole("dialog")).getAllByRole("link", {
       name: /Download PgLens\.exe/i,
@@ -129,11 +148,13 @@ describe("PgLens landing page", () => {
       },
     };
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ ...allLive.windows, platforms: allLive }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ ...allLive.windows, platforms: allLive }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
     );
 
     render(<PgLensLanding initialRelease={allLive.windows} initialReleases={allLive} />);
@@ -151,7 +172,7 @@ describe("PgLens landing page", () => {
       "/api/download?platform=linux",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Download free/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Get PgLens/i }));
     const dialog = screen.getByRole("dialog");
     const winLiveLinks = within(dialog).getAllByRole("link", { name: /PgLens\.exe/i });
     expect(winLiveLinks.length).toBeGreaterThanOrEqual(1);
@@ -160,16 +181,118 @@ describe("PgLens landing page", () => {
       expect(within(dialog).getByText("SHA-256: linuxsha")).toBeInTheDocument();
     });
   });
+
+  it("renders version history tabs and filters releases by OS", async () => {
+    const history: ReleaseHistoryEntry[] = [
+      {
+        id: "w-102",
+        releaseId: "11111111-1111-4111-8111-111111111111",
+        platform: "windows",
+        source: "database",
+        version: "1.0.2",
+        fileName: "PgLens-1.0.2-win-x64-portable.exe",
+        fileSizeBytes: 112_657_946,
+        sha256: "win102sha",
+        releaseNotes: "Redesigned UI and v2 logo.",
+        downloadUrl: "/api/download",
+        downloadCount: 12,
+        updatedAt: "2026-12-24T11:00:00Z",
+        isLatest: true,
+      },
+      {
+        id: "w-101",
+        releaseId: "22222222-2222-4222-8222-222222222222",
+        platform: "windows",
+        source: "database",
+        version: "1.0.1",
+        fileName: "PgLens-1.0.1-win-x64-portable.exe",
+        fileSizeBytes: 111_000_000,
+        sha256: null,
+        releaseNotes: "Previous Windows release.",
+        downloadUrl: "/api/download?platform=windows&id=22222222-2222-4222-8222-222222222222",
+        downloadCount: 5,
+        updatedAt: "2026-12-20T10:00:00Z",
+        isLatest: false,
+      },
+      {
+        id: "m-102",
+        releaseId: "33333333-3333-4333-8333-333333333333",
+        platform: "macos",
+        source: "database",
+        version: "1.0.2",
+        fileName: "PgLens-1.0.2-mac-universal.dmg",
+        fileSizeBytes: 98_566_144,
+        sha256: null,
+        releaseNotes: "Universal macOS build.",
+        downloadUrl: "/api/download?platform=macos",
+        downloadCount: 3,
+        updatedAt: "2026-12-24T10:00:00Z",
+        isLatest: true,
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ...liveRelease,
+            version: "1.0.2",
+            history,
+            latestVersion: "1.0.2",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    const { container } = render(
+      <PgLensLanding
+        initialRelease={{ ...liveRelease, version: "1.0.2" }}
+        initialHistory={history}
+        initialLatestVersion="1.0.2"
+      />,
+    );
+
+    const versionsSection = container.querySelector<HTMLElement>("#versions");
+    expect(versionsSection).not.toBeNull();
+    const scope = within(versionsSection!);
+
+    await waitFor(() => {
+      expect(scope.getByText("PgLens-1.0.2-win-x64-portable.exe")).toBeInTheDocument();
+    });
+    expect(scope.getByText("PgLens-1.0.1-win-x64-portable.exe")).toBeInTheDocument();
+    expect(scope.getByText("PgLens-1.0.2-mac-universal.dmg")).toBeInTheDocument();
+
+    fireEvent.click(scope.getByRole("tab", { name: /macOS/i }));
+    expect(scope.getByText("PgLens-1.0.2-mac-universal.dmg")).toBeInTheDocument();
+    expect(scope.queryByText("PgLens-1.0.1-win-x64-portable.exe")).not.toBeInTheDocument();
+  });
 });
 
 describe("Release helpers", () => {
-  it("validates storage paths and formats file sizes", () => {
+  it("validates storage paths, UUIDs, installer names, semver ordering, and formats file sizes", () => {
     expect(isValidStoragePath("windows/PgLens.exe")).toBe(true);
     expect(isValidStoragePath("PgLens.exe")).toBe(true);
     expect(isValidStoragePath("../secret.exe")).toBe(false);
     expect(isValidStoragePath("/windows/PgLens.exe")).toBe(false);
     expect(isValidStoragePath("windows\\PgLens.exe")).toBe(false);
     expect(isValidStoragePath("")).toBe(false);
+
+    expect(isValidUuid("11111111-1111-4111-8111-111111111111")).toBe(true);
+    expect(isValidUuid("not-a-uuid")).toBe(false);
+
+    expect(isAllowedInstallerFile("windows", "PgLens-1.0.2-win-x64-portable.exe")).toBe(true);
+    expect(isAllowedInstallerFile("windows", "PgLens-1.0.2.exe.blockmap")).toBe(false);
+    expect(isAllowedInstallerFile("macos", "PgLens-1.0.2-mac-universal.dmg")).toBe(true);
+    expect(isAllowedInstallerFile("linux", "PgLens-1.0.2-linux-x64.AppImage")).toBe(true);
+    expect(isAllowedInstallerFile("linux", "latest-linux.yml")).toBe(false);
+
+    expect(extractVersionFromFileName("PgLens-1.0.2-win-x64-portable.exe")).toBe("1.0.2");
+    expect(extractVersionFromFileName("PgLens-v2.1.0-beta.1.dmg")).toBe("2.1.0-beta.1");
+    expect(extractVersionFromFileName("PgLens.exe")).toBeNull();
+
+    const ordered = ["1.0.2", "1.0.10", "1.0.1", "2.0.0-alpha.1", "2.0.0"].sort(compareVersions);
+    expect(ordered).toEqual(["2.0.0", "2.0.0-alpha.1", "1.0.10", "1.0.2", "1.0.1"]);
 
     expect(formatBytes(null)).toBeNull();
     expect(formatBytes(512)).toBe("512 B");

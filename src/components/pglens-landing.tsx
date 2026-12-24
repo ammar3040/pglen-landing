@@ -9,6 +9,7 @@ import { DatabasePreview } from "@/components/landing/DatabasePreview";
 import { LensReveal } from "@/components/landing/LensReveal";
 import { ScrollStatement } from "@/components/landing/ScrollStatement";
 import { Showcase } from "@/components/landing/Showcase";
+import { VersionHistory } from "@/components/landing/VersionHistory";
 import {
   CacheIcon,
   EnvironmentIcon,
@@ -22,7 +23,12 @@ import {
   WindowsGlyph,
 } from "@/components/pglens-icons";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import type { PlatformReleaseMap, PublicReleaseInfo, ReleasePlatform } from "@/lib/releases";
+import type {
+  PlatformReleaseMap,
+  PublicReleaseInfo,
+  ReleaseHistoryEntry,
+  ReleasePlatform,
+} from "@/lib/releases";
 import { FAQS, FEATURES, HOW_IT_WORKS_STEPS, SITE_CONFIG, type FeatureKey } from "@/lib/site";
 
 const FEATURE_ICONS: Record<FeatureKey, typeof FocusIcon> = {
@@ -108,12 +114,32 @@ function formatFileSize(bytes: number | null): string | null {
   return `${value.toFixed(precision)} ${units[unitIndex]}`;
 }
 
+function detectUserPlatform(): ReleasePlatform | null {
+  if (typeof window === "undefined") return null;
+  const nav = window.navigator as Navigator & { userAgentData?: { platform?: string } };
+  const raw = `${nav.userAgentData?.platform ?? ""} ${nav.platform ?? ""} ${nav.userAgent ?? ""}`.toLowerCase();
+  if (/win/.test(raw)) return "windows";
+  if (/mac|darwin|os x/.test(raw) && !/iphone|ipad|ipod/.test(raw)) return "macos";
+  if (/linux|x11|cros/.test(raw) && !/android/.test(raw)) return "linux";
+  return null;
+}
+
+type ReleaseApiPayload = PublicReleaseInfo & {
+  platforms?: PlatformReleaseMap;
+  history?: ReleaseHistoryEntry[];
+  latestVersion?: string | null;
+};
+
 export function PgLensLanding({
   initialRelease = DEFAULT_RELEASE,
   initialReleases,
+  initialHistory = [],
+  initialLatestVersion = null,
 }: {
   initialRelease?: PublicReleaseInfo;
   initialReleases?: PlatformReleaseMap;
+  initialHistory?: ReleaseHistoryEntry[];
+  initialLatestVersion?: string | null;
 }) {
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
@@ -121,20 +147,13 @@ export function PgLensLanding({
   const [releases, setReleases] = useState<PlatformReleaseMap>(
     () => initialReleases ?? makeEmptyReleases(initialRelease),
   );
+  const [history, setHistory] = useState<ReleaseHistoryEntry[]>(initialHistory);
+  const [catalogLatestVersion, setCatalogLatestVersion] = useState<string | null>(
+    initialLatestVersion,
+  );
   const [checkingRelease, setCheckingRelease] = useState(false);
   const downloadTrigger = useRef<HTMLElement | null>(null);
   const progressBar = useRef<HTMLDivElement>(null);
-
-  const release = releases.windows;
-  const availablePlatforms = platforms.filter(
-    (platform) => releases[platform.id].available && Boolean(releases[platform.id].downloadUrl),
-  );
-  const singleLiveRelease =
-    availablePlatforms.length === 1 && availablePlatforms[0]
-      ? releases[availablePlatforms[0].id]
-      : null;
-  const latestVersion =
-    releases.windows.version ?? releases.macos.version ?? releases.linux.version ?? null;
 
   const hydrated = useSyncExternalStore(
     emptySubscribe,
@@ -146,6 +165,31 @@ export function PgLensLanding({
     getReducedMotionSnapshot,
     () => true,
   );
+  const detectedPlatform = hydrated ? detectUserPlatform() : null;
+  const detectedMeta = detectedPlatform
+    ? platforms.find((item) => item.id === detectedPlatform) ?? null
+    : null;
+  const detectedRelease = detectedPlatform ? releases[detectedPlatform] : null;
+  const release = releases.windows;
+  const availablePlatforms = platforms.filter(
+    (platform) => releases[platform.id].available && Boolean(releases[platform.id].downloadUrl),
+  );
+  const singleLiveRelease =
+    availablePlatforms.length === 1 && availablePlatforms[0]
+      ? releases[availablePlatforms[0].id]
+      : null;
+  const latestVersion =
+    catalogLatestVersion ??
+    releases.windows.version ??
+    releases.macos.version ??
+    releases.linux.version ??
+    null;
+  const orderedDialogPlatforms = detectedPlatform
+    ? [
+        ...platforms.filter((item) => item.id === detectedPlatform),
+        ...platforms.filter((item) => item.id !== detectedPlatform),
+      ]
+    : platforms;
   const canAutoplay = hydrated && !reducedMotion;
   const tourPlaying = canAutoplay && !tourPaused;
 
@@ -235,28 +279,31 @@ export function PgLensLanding({
   }, [mobileNav]);
 
   useEffect(() => {
-    if (!downloadOpen) return;
     let active = true;
     const controller = new AbortController();
+    const applyPayload = (data: ReleaseApiPayload | null) => {
+      if (!active || !data) return;
+      if (data.platforms) {
+        setReleases(data.platforms);
+      } else {
+        setReleases((prev) => ({ ...prev, windows: data }));
+      }
+      if (Array.isArray(data.history)) {
+        setHistory(data.history);
+      }
+      if (data.latestVersion !== undefined) {
+        setCatalogLatestVersion(data.latestVersion);
+      }
+    };
+
     fetch("/api/release", { signal: controller.signal, cache: "no-store" })
-      .then((res) =>
-        res.ok
-          ? (res.json() as Promise<PublicReleaseInfo & { platforms?: PlatformReleaseMap }>)
-          : null,
-      )
-      .then((data) => {
-        if (!active || !data) return;
-        if (data.platforms) {
-          setReleases(data.platforms);
-        } else {
-          setReleases((prev) => ({ ...prev, windows: data }));
-        }
-      })
+      .then((res) => (res.ok ? (res.json() as Promise<ReleaseApiPayload>) : null))
+      .then(applyPayload)
       .catch(() => {
         // Keep the existing SSR release state when refresh fails.
       })
       .finally(() => {
-        if (active) setCheckingRelease(false);
+        if (active && downloadOpen) setCheckingRelease(false);
       });
 
     return () => {
@@ -300,6 +347,9 @@ export function PgLensLanding({
               <a href="#download" onClick={closeNav}>
                 Download
               </a>
+              <a href="#versions" onClick={closeNav}>
+                Versions
+              </a>
               <a href="#faq" onClick={closeNav}>
                 FAQ
               </a>
@@ -340,13 +390,22 @@ export function PgLensLanding({
               table and highlights what just changed — rows added, cells edited, records deleted.
             </p>
             <div className="hero-actions">
-              <button type="button" className="btn-light" onClick={download}>
-                <Download size={18} />
-                Download free
-                <ArrowRight size={18} />
-              </button>
-              <a className="btn-ghost" href="#product-preview">
-                See it in action
+              {detectedMeta && detectedRelease?.available && detectedRelease.downloadUrl ? (
+                <a className="btn-light" href={detectedRelease.downloadUrl}>
+                  <detectedMeta.icon size={18} />
+                  Download for {detectedMeta.name}
+                  {detectedRelease.version ? ` v${detectedRelease.version}` : ""}
+                  <ArrowRight size={18} />
+                </a>
+              ) : (
+                <button type="button" className="btn-light" onClick={download}>
+                  <Download size={18} />
+                  Download free
+                  <ArrowRight size={18} />
+                </button>
+              )}
+              <a className="btn-ghost" href="#versions">
+                Version history
               </a>
             </div>
             <ul className="hero-platforms" aria-label="Available for">
@@ -550,12 +609,14 @@ export function PgLensLanding({
               const info = releases[platform.id];
               const isLive = info.available && Boolean(info.downloadUrl);
               const size = formatFileSize(info.fileSizeBytes);
+              const isDetected = detectedPlatform === platform.id;
               return (
                 <article
-                  className="arch"
+                  className={`arch${isDetected ? " is-detected" : ""}`}
                   key={platform.name}
                   style={{ "--i": index } as CSSProperties}
                 >
+                  {isDetected ? <span className="arch-detected">Detected for you</span> : null}
                   <div className="arch-glyph">
                     <platform.icon size={54} />
                   </div>
@@ -582,6 +643,8 @@ export function PgLensLanding({
             })}
           </div>
         </section>
+
+        <VersionHistory history={history} detectedPlatform={detectedPlatform} />
 
         <section className="faq-section section container" id="faq" aria-labelledby="faq-title">
           <div className="faq-intro reveal">
@@ -667,25 +730,29 @@ export function PgLensLanding({
               : "The free release is coming soon. Public download links haven’t been added yet — check back shortly."}
           </DialogDescription>
           <div className="download-details">
-            {platforms.map((platform) => {
+            {orderedDialogPlatforms.map((platform) => {
               const info = releases[platform.id];
               const isLive = info.available && Boolean(info.downloadUrl);
               const size = formatFileSize(info.fileSizeBytes);
+              const isDetected = detectedPlatform === platform.id;
               const statusText = isLive
-                ? `Ready${size ? ` · ${size}` : ""}`
+                ? `${info.version ? `v${info.version} · ` : ""}Ready${size ? ` · ${size}` : ""}`
                 : "Free · coming soon";
 
               if (isLive && info.downloadUrl) {
                 return (
                   <div className="download-row-wrap" key={platform.name}>
                     <a
-                      className="download-row is-ready"
+                      className={`download-row is-ready${isDetected ? " is-detected" : ""}`}
                       href={info.downloadUrl}
                       onClick={() => setDownloadOpen(false)}
                     >
                       <platform.icon size={20} />
                       <span>
-                        {platform.name}
+                        <span>
+                          {platform.name}
+                          {isDetected ? <b className="os-tag">Your OS</b> : null}
+                        </span>
                         <small>{info.fileName}</small>
                       </span>
                       <em>{statusText}</em>
@@ -704,6 +771,7 @@ export function PgLensLanding({
                 <span key={platform.name}>
                   <platform.icon size={20} />
                   {platform.name}
+                  {isDetected ? <b className="os-tag">Your OS</b> : null}
                   <em>{statusText}</em>
                 </span>
               );
@@ -733,6 +801,14 @@ export function PgLensLanding({
               <ArrowRight size={16} />
             </button>
           )}
+          <a
+            className="dialog-github-link"
+            href="#versions"
+            onClick={() => setDownloadOpen(false)}
+          >
+            <span>Browse all versions &amp; history</span>
+            <ArrowRight size={14} />
+          </a>
           <a
             className="dialog-github-link"
             href={SITE_CONFIG.githubUrl}

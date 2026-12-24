@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getAllReleases, getLatestRelease, isValidPlatform } from "@/lib/releases";
+import { getLatestRelease, getReleaseCatalog, isValidPlatform } from "@/lib/releases";
 
 export const dynamic = "force-dynamic";
 
@@ -16,18 +16,24 @@ export async function GET(request: NextRequest) {
     const release = await getLatestRelease(requested);
     return NextResponse.json(release, {
       headers: {
-        "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+        "Cache-Control": "no-store, max-age=0",
         "X-Content-Type-Options": "nosniff",
       },
     });
   }
 
-  const platforms = await getAllReleases();
+  const catalog = await getReleaseCatalog();
   return NextResponse.json(
-    { ...platforms.windows, platforms },
+    {
+      ...catalog.platforms.windows,
+      platforms: catalog.platforms,
+      history: catalog.history,
+      latestVersion: catalog.latestVersion,
+      checkedAt: catalog.checkedAt,
+    },
     {
       headers: {
-        "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+        "Cache-Control": "no-store, max-age=0",
         "X-Content-Type-Options": "nosniff",
       },
     },

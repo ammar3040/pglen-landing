@@ -235,6 +235,8 @@ kbd { font-family: inherit; border: 1px solid var(--border); border-radius: 3px;
 .arch:nth-child(3) { --tone: var(--lavender); }
 .arch::after { content: ''; position: absolute; inset: 0; z-index: -1; background-image: var(--grain); opacity: .3; mix-blend-mode: overlay; pointer-events: none; }
 .arch:hover { border-color: color-mix(in oklab, var(--tone) 55%, var(--border)); }
+.arch.is-detected { border-color: color-mix(in oklab, var(--primary) 60%, var(--border)); box-shadow: 0 24px 70px color-mix(in oklab, var(--primary) 16%, transparent); }
+.arch-detected { position: absolute; top: 24px; padding: 5px 12px; border-radius: 999px; font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; background: color-mix(in oklab, var(--primary) 18%, var(--ink)); border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent); color: var(--primary); }
 .arch-glyph { position: relative; display: grid; place-items: center; width: 128px; height: 128px; color: var(--tone); }
 .arch-glyph::before, .arch-glyph::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px dashed color-mix(in oklab, var(--tone) 55%, transparent); }
 .arch-glyph::after { inset: 16px; border-style: solid; border-color: color-mix(in oklab, var(--tone) 22%, transparent); background: color-mix(in oklab, var(--ink) 55%, transparent); z-index: -1; }
@@ -432,12 +434,55 @@ kbd { font-family: inherit; border: 1px solid var(--border); border-radius: 3px;
 .download-row-wrap { display: grid; gap: 8px; }
 .download-row { transition: border-color .2s, background .2s; }
 .download-row.is-ready:hover { border-color: color-mix(in oklch, var(--primary) 55%, var(--border)); background: color-mix(in oklch, var(--primary) 8%, transparent); }
+.download-row.is-detected { border-color: color-mix(in oklch, var(--primary) 45%, var(--border)); background: color-mix(in oklch, var(--primary) 6%, transparent); }
 .download-row > span { display: grid; gap: 2px; min-width: 0; }
+.download-row > span > span { display: inline-flex; align-items: center; gap: 8px; }
+.os-tag { font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: color-mix(in oklch, var(--primary) 16%, transparent); color: var(--primary); }
 .download-row small { font-size: 11px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .download-details em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
 .download-details svg { color: var(--primary); flex-shrink: 0; }
 .dialog-github-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin-top: 4px; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); transition: color .2s; }
 .dialog-github-link:hover { color: var(--primary); }
+
+/* Version history */
+.versions-panel { margin-top: 48px; border: 1px solid var(--border); border-radius: 28px; background: var(--card); overflow: hidden; }
+.versions-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 24px; border-bottom: 1px solid var(--border); background: color-mix(in oklch, var(--ink) 55%, var(--card)); }
+.versions-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.versions-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border-radius: 12px; border: 1px solid transparent; background: transparent; color: var(--muted-foreground); font-size: 13.5px; font-weight: 600; transition: color .2s, background .2s, border-color .2s; }
+.versions-tabs button:hover { color: var(--foreground); background: color-mix(in oklch, var(--foreground) 6%, transparent); }
+.versions-tabs button.is-active { color: var(--foreground); background: var(--secondary); border-color: color-mix(in oklch, var(--primary) 42%, var(--border)); }
+.versions-tabs button > span { font-family: var(--font-mono); font-size: 11px; padding: 1px 7px; border-radius: 999px; background: color-mix(in oklch, var(--foreground) 8%, transparent); color: var(--muted-foreground); }
+.versions-tabs button.is-active > span { background: color-mix(in oklch, var(--primary) 18%, transparent); color: var(--primary); }
+.versions-github { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); transition: color .2s, border-color .2s; }
+.versions-github:hover { color: var(--primary); border-color: color-mix(in oklch, var(--primary) 45%, var(--border)); }
+.versions-list { list-style: none; margin: 0; padding: 0; }
+.version-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 24px; border-bottom: 1px solid var(--subtle-border); transition: background .2s; }
+.version-row:last-child { border-bottom: 0; }
+.version-row:hover { background: color-mix(in oklch, var(--foreground) 3%, transparent); }
+.version-row.is-latest { background: color-mix(in oklch, var(--primary) 5%, transparent); }
+.version-main { display: grid; gap: 8px; min-width: 0; }
+.version-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.version-num { font-size: 18px; font-weight: 600; letter-spacing: -.02em; color: var(--foreground); }
+.version-os { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--secondary); font-size: 12px; color: var(--foreground); }
+.version-os svg { color: var(--primary); }
+.version-badge { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
+.version-badge.is-latest { background: color-mix(in oklch, var(--primary) 18%, transparent); color: var(--primary); border: 1px solid color-mix(in oklch, var(--primary) 42%, transparent); }
+.version-badge.is-os { background: color-mix(in oklch, var(--lavender) 18%, transparent); color: var(--lavender); border: 1px solid color-mix(in oklch, var(--lavender) 42%, transparent); }
+.version-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted-foreground); }
+.version-notes { font-size: 13.5px; line-height: 1.65; color: color-mix(in oklch, var(--foreground) 84%, transparent); max-width: 720px; }
+.version-sha { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-size: 11px; color: var(--muted-foreground); padding: 4px 10px; border-radius: 8px; background: var(--ink); border: 1px solid var(--subtle-border); overflow: hidden; }
+.version-sha > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.version-sha button { display: grid; place-items: center; flex-shrink: 0; background: transparent; border: 0; color: var(--muted-foreground); padding: 2px; border-radius: 4px; }
+.version-sha button:hover { color: var(--primary); }
+.version-download { flex-shrink: 0; }
+.versions-empty { padding: 48px 24px; text-align: center; color: var(--muted-foreground); font-family: var(--font-mono); font-size: 13px; line-height: 1.75; }
+.versions-empty-title { font-family: var(--font-sans); font-size: 20px; font-weight: 500; letter-spacing: -.02em; color: var(--foreground); margin-bottom: 8px; }
+.versions-empty code { padding: 2px 6px; border-radius: 6px; background: var(--ink); border: 1px solid var(--border); color: var(--primary); }
+@media (max-width: 700px) {
+  .version-row { flex-direction: column; align-items: stretch; padding: 18px 16px; }
+  .versions-toolbar { padding: 14px 16px; }
+  .version-download { width: 100%; }
+}
 
 /* Scroll reveals. Content stays visible without JavaScript. */
 .reveal[data-reveal="true"] { opacity: 0; transform: translateY(32px); transition: opacity .9s cubic-bezier(.2, .9, .25, 1), transform .9s cubic-bezier(.2, .9, .25, 1); }
