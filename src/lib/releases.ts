@@ -1,11 +1,3 @@
-import {
-  createSupabaseServerClient,
-  getDefaultReleasePath,
-  getStorageBucket,
-  hasServiceRoleKey,
-  isSupabaseConfigured,
-} from "@/lib/supabase/server";
-
 export type ReleasePlatform = "windows" | "macos" | "linux";
 
 export const RELEASE_PLATFORMS: readonly ReleasePlatform[] = ["windows", "macos", "linux"];
@@ -73,22 +65,7 @@ export interface ReleaseCatalog {
 
 interface InternalReleaseEntry extends ReleaseHistoryEntry {
   filePath: string;
-  externalUrl?: string;
-  flaggedLatest: boolean;
-}
-
-interface AppReleaseRow {
-  id: string;
-  platform: string;
-  version: string | null;
-  file_path: string;
-  file_name: string | null;
-  file_size_bytes: number | null;
-  sha256: string | null;
-  release_notes: string | null;
-  is_latest: boolean | null;
-  download_count: number | null;
-  created_at: string | null;
+  externalUrl: string;
 }
 
 interface GitHubReleaseAsset {
@@ -175,7 +152,6 @@ export function compareVersions(a: string | null | undefined, b: string | null |
   const pb = parseSemver(b);
   if (pa && !pb) return -1;
   if (!pa && pb) return 1;
-  if (!pa && !pb) return 0;
   if (!pa || !pb) return 0;
 
   if (pa.major !== pb.major) return pa.major > pb.major ? -1 : 1;
@@ -205,27 +181,17 @@ export function compareVersions(a: string | null | undefined, b: string | null |
   return 0;
 }
 
-function getFileNameFromPath(filePath: string, fallback: string): string {
-  const parts = filePath.split("/");
-  return parts[parts.length - 1] || fallback;
-}
-
 export function getDownloadHref(platform: ReleasePlatform): string {
   return platform === "windows" ? "/api/download" : `/api/download?platform=${platform}`;
 }
 
 export function getEntryDownloadHref(entry: {
   platform: ReleasePlatform;
-  releaseId: string | null;
   filePath: string;
-  source: Exclude<ReleaseSource, "none">;
   isLatest: boolean;
 }): string {
   if (entry.isLatest) {
     return getDownloadHref(entry.platform);
-  }
-  if (entry.releaseId) {
-    return `/api/download?platform=${entry.platform}&id=${encodeURIComponent(entry.releaseId)}`;
   }
   return `/api/download?platform=${entry.platform}&file=${encodeURIComponent(entry.filePath)}`;
 }
@@ -243,17 +209,13 @@ export function formatBytes(bytes: number | null): string | null {
   return `${value.toFixed(precision)} ${units[unitIndex]}`;
 }
 
-function unavailableRelease(
-  configured: boolean,
-  platform: ReleasePlatform = "windows",
-  fileName?: string,
-): PublicReleaseInfo {
+function unavailableRelease(platform: ReleasePlatform = "windows"): PublicReleaseInfo {
   return {
-    configured,
+    configured: true,
     available: false,
     source: "none",
     version: null,
-    fileName: fileName || DEFAULT_PLATFORM_FILES[platform],
+    fileName: DEFAULT_PLATFORM_FILES[platform],
     fileSizeBytes: null,
     sha256: null,
     releaseNotes: null,
@@ -293,14 +255,13 @@ function compareEntriesDesc(a: InternalReleaseEntry, b: InternalReleaseEntry): n
   const safeA = Number.isFinite(ta) ? ta : 0;
   const safeB = Number.isFinite(tb) ? tb : 0;
   if (safeA !== safeB) return safeB - safeA;
-  if (a.flaggedLatest !== b.flaggedLatest) return a.flaggedLatest ? -1 : 1;
   return b.fileName.localeCompare(a.fileName);
 }
 
 function toPublicEntry(entry: InternalReleaseEntry): ReleaseHistoryEntry {
   return {
     id: entry.id,
-    releaseId: entry.releaseId,
+    releaseId: null,
     platform: entry.platform,
     source: entry.source,
     version: entry.version,
@@ -317,16 +278,9 @@ function toPublicEntry(entry: InternalReleaseEntry): ReleaseHistoryEntry {
 
 function entryToPlatformInfo(
   entry: InternalReleaseEntry | undefined,
-  configured: boolean,
   platform: ReleasePlatform,
 ): PublicReleaseInfo {
-  if (!entry) {
-    const defaultPath = getDefaultReleasePath(platform);
-    const fallbackName = isValidStoragePath(defaultPath)
-      ? getFileNameFromPath(defaultPath, DEFAULT_PLATFORM_FILES[platform])
-      : DEFAULT_PLATFORM_FILES[platform];
-    return unavailableRelease(configured, platform, fallbackName);
-  }
+  if (!entry) return unavailableRelease(platform);
   return {
     configured: true,
     available: true,
@@ -340,94 +294,6 @@ function entryToPlatformInfo(
     downloadCount: entry.downloadCount,
     updatedAt: entry.updatedAt,
   };
-}
-
-async function discoverStorageFilesForPlatform(
-  platform: ReleasePlatform,
-): Promise<InternalReleaseEntry[]> {
-  const supabase = createSupabaseServerClient();
-  if (!supabase) return [];
-
-  const bucket = getStorageBucket();
-  const found: InternalReleaseEntry[] = [];
-
-  try {
-    const { data: items, error } = await supabase.storage
-      .from(bucket)
-      .list(platform, { limit: 100, sortBy: { column: "updated_at", order: "desc" } });
-
-    if (!error && Array.isArray(items)) {
-      for (const item of items) {
-        if (!item.name || !isAllowedInstallerFile(platform, item.name)) continue;
-        if (item.id === null && item.metadata === null) continue;
-        const filePath = `${platform}/${item.name}`;
-        if (!isValidStoragePath(filePath)) continue;
-        const metadata = item.metadata as { size?: unknown } | null | undefined;
-        const size = typeof metadata?.size === "number" ? metadata.size : null;
-        found.push({
-          id: `storage:${filePath}`,
-          releaseId: null,
-          platform,
-          source: "storage",
-          version: extractVersionFromFileName(item.name),
-          filePath,
-          fileName: item.name,
-          fileSizeBytes: size,
-          sha256: null,
-          releaseNotes: null,
-          downloadUrl: getDownloadHref(platform),
-          downloadCount: null,
-          updatedAt: item.updated_at ?? item.created_at ?? null,
-          isLatest: false,
-          flaggedLatest: false,
-        });
-      }
-    }
-  } catch {
-    // Storage bucket may not exist yet or list() may be blocked by RLS.
-  }
-
-  if (found.length === 0 && !hasServiceRoleKey()) {
-    const defaultPath = getDefaultReleasePath(platform);
-    if (isValidStoragePath(defaultPath)) {
-      try {
-        const { data: publicData } = supabase.storage.from(bucket).getPublicUrl(defaultPath);
-        if (publicData?.publicUrl) {
-          const head = await fetch(publicData.publicUrl, {
-            method: "HEAD",
-            signal: AbortSignal.timeout(3000),
-            cache: "no-store",
-          });
-          if (head.ok) {
-            const contentLength = head.headers.get("content-length");
-            const parsedSize = contentLength ? Number.parseInt(contentLength, 10) : NaN;
-            const fileName = getFileNameFromPath(defaultPath, DEFAULT_PLATFORM_FILES[platform]);
-            found.push({
-              id: `storage:${defaultPath}`,
-              releaseId: null,
-              platform,
-              source: "storage",
-              version: extractVersionFromFileName(fileName),
-              filePath: defaultPath,
-              fileName,
-              fileSizeBytes: Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : null,
-              sha256: null,
-              releaseNotes: null,
-              downloadUrl: getDownloadHref(platform),
-              downloadCount: null,
-              updatedAt: head.headers.get("last-modified"),
-              isLatest: false,
-              flaggedLatest: false,
-            });
-          }
-        }
-      } catch {
-        // Ignore HEAD check failures
-      }
-    }
-  }
-
-  return found;
 }
 
 function extractShaFromText(text: string | null | undefined, digest?: string | null): string | null {
@@ -495,7 +361,6 @@ async function discoverGitHubReleases(): Promise<InternalReleaseEntry[]> {
           updatedAt: asset.updated_at ?? rel.published_at ?? null,
           externalUrl: url,
           isLatest: false,
-          flaggedLatest: false,
         });
       }
     }
@@ -506,84 +371,11 @@ async function discoverGitHubReleases(): Promise<InternalReleaseEntry[]> {
 }
 
 async function resolveCatalogInternal(): Promise<{
-  configured: boolean;
   entries: InternalReleaseEntry[];
   latestByPlatform: Partial<Record<ReleasePlatform, InternalReleaseEntry>>;
   latestVersion: string | null;
 }> {
-  const supabaseReady = isSupabaseConfigured();
-  const byIdentity = new Map<string, InternalReleaseEntry>();
-
-  // 1) Primary source: Supabase (`public.app_releases` + Storage folder auto-discovery)
-  if (supabaseReady) {
-    const supabase = createSupabaseServerClient();
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from("app_releases")
-          .select(
-            "id, platform, version, file_path, file_name, file_size_bytes, sha256, release_notes, is_latest, download_count, created_at",
-          )
-          .order("created_at", { ascending: false })
-          .limit(100);
-
-        if (!error && Array.isArray(data)) {
-          for (const row of data as AppReleaseRow[]) {
-            if (!isValidPlatform(row.platform) || !isValidStoragePath(row.file_path)) continue;
-            const fileName =
-              row.file_name ||
-              getFileNameFromPath(row.file_path, DEFAULT_PLATFORM_FILES[row.platform]);
-            const version = row.version?.trim() || extractVersionFromFileName(fileName);
-            const key = `${row.platform}:${version ?? ""}:${fileName.toLowerCase()}`;
-            if (byIdentity.has(key)) continue;
-            byIdentity.set(key, {
-              id: row.id,
-              releaseId: row.id,
-              platform: row.platform,
-              source: "database",
-              version,
-              filePath: row.file_path,
-              fileName,
-              fileSizeBytes: typeof row.file_size_bytes === "number" ? row.file_size_bytes : null,
-              sha256: row.sha256,
-              releaseNotes: row.release_notes,
-              downloadUrl: getDownloadHref(row.platform),
-              downloadCount: typeof row.download_count === "number" ? row.download_count : null,
-              updatedAt: row.created_at,
-              isLatest: false,
-              flaggedLatest: Boolean(row.is_latest),
-            });
-          }
-        }
-      } catch {
-        // Table may not exist yet; continue with direct Storage auto-discovery.
-      }
-
-      const storageLists = await Promise.all(
-        RELEASE_PLATFORMS.map((platform) => discoverStorageFilesForPlatform(platform)),
-      );
-      for (const list of storageLists) {
-        for (const item of list) {
-          const key = `${item.platform}:${item.version ?? ""}:${item.fileName.toLowerCase()}`;
-          if (!byIdentity.has(key)) {
-            byIdentity.set(key, item);
-          }
-        }
-      }
-    }
-  }
-
-  // 2) Merge public GitHub Releases (`ammar3040/pglen`) so newly published releases are ALWAYS
-  //    available automatically even when Supabase URL isn't set or exceeds Storage file size limits.
-  const githubEntries = await discoverGitHubReleases();
-  for (const item of githubEntries) {
-    const key = `${item.platform}:${item.version ?? ""}:${item.fileName.toLowerCase()}`;
-    if (!byIdentity.has(key)) {
-      byIdentity.set(key, item);
-    }
-  }
-
-  const allEntries = Array.from(byIdentity.values());
+  const allEntries = await discoverGitHubReleases();
   const latestByPlatform: Partial<Record<ReleasePlatform, InternalReleaseEntry>> = {};
 
   for (const platform of RELEASE_PLATFORMS) {
@@ -604,22 +396,17 @@ async function resolveCatalogInternal(): Promise<{
   const versioned = allEntries.map((e) => e.version).filter((v): v is string => Boolean(v));
   const latestVersion = versioned.length > 0 ? versioned.sort(compareVersions)[0] ?? null : null;
 
-  return {
-    configured: supabaseReady || allEntries.length > 0,
-    entries: allEntries,
-    latestByPlatform,
-    latestVersion,
-  };
+  return { entries: allEntries, latestByPlatform, latestVersion };
 }
 
 export async function getReleaseCatalog(): Promise<ReleaseCatalog> {
   const result = await resolveCatalogInternal();
   return {
-    configured: result.configured,
+    configured: true,
     platforms: {
-      windows: entryToPlatformInfo(result.latestByPlatform.windows, result.configured, "windows"),
-      macos: entryToPlatformInfo(result.latestByPlatform.macos, result.configured, "macos"),
-      linux: entryToPlatformInfo(result.latestByPlatform.linux, result.configured, "linux"),
+      windows: entryToPlatformInfo(result.latestByPlatform.windows, "windows"),
+      macos: entryToPlatformInfo(result.latestByPlatform.macos, "macos"),
+      linux: entryToPlatformInfo(result.latestByPlatform.linux, "linux"),
     },
     history: result.entries.map(toPublicEntry),
     latestVersion: result.latestVersion,
@@ -662,109 +449,33 @@ export async function resolveReleaseDownload(
         };
 
   const catalog = await resolveCatalogInternal();
-  let target: InternalReleaseEntry | undefined;
-
-  if (opts.id) {
-    target = catalog.entries.find((e) => e.releaseId === opts.id);
-  } else if (opts.file) {
-    target = catalog.entries.find((e) => e.platform === opts.platform && e.filePath === opts.file);
-  } else {
-    target = catalog.latestByPlatform[opts.platform];
-  }
+  const target = opts.file
+    ? catalog.entries.find((e) => e.platform === opts.platform && e.filePath === opts.file)
+    : catalog.latestByPlatform[opts.platform];
 
   if (!target) {
-    if (!catalog.configured) {
-      return {
-        ok: false,
-        code: "not_configured",
-        message:
-          "No release source is configured yet. Configure Supabase or publish a release on GitHub.",
-      };
-    }
     return {
       ok: false,
       code: "release_not_found",
-      message:
-        opts.id || opts.file
-          ? "The requested release version could not be found."
-          : `No ${opts.platform} release is currently available yet. Upload ${DEFAULT_PLATFORM_FILES[opts.platform]} to Supabase or publish it on GitHub Releases.`,
+      message: opts.file
+        ? "The requested release version could not be found on GitHub Releases."
+        : `No ${opts.platform} release is currently published on GitHub Releases yet.`,
     };
   }
 
-  // Serve GitHub Release asset directly (strict prefix already validated during discovery).
-  if (target.source === "github" && target.externalUrl) {
-    const repo = process.env.PGLENS_GITHUB_REPO?.trim() || GITHUB_RELEASE_REPO;
-    const prefix = `https://github.com/${repo}/releases/download/`;
-    if (!target.externalUrl.startsWith(prefix) && !target.externalUrl.startsWith(GITHUB_ALLOWED_DOWNLOAD_PREFIX)) {
-      return {
-        ok: false,
-        code: "storage_error",
-        message: "Release download URL failed validation.",
-      };
-    }
-    return {
-      ok: true,
-      url: target.externalUrl,
-      fileName: target.fileName,
-      version: target.version,
-    };
-  }
-
-  const supabase = createSupabaseServerClient();
-  if (!supabase) {
-    return {
-      ok: false,
-      code: "not_configured",
-      message: "Supabase client could not be initialized.",
-    };
-  }
-
-  const bucket = getStorageBucket();
-
-  if (target.source === "database" && target.releaseId && hasServiceRoleKey()) {
-    try {
-      await supabase.rpc("increment_download_count", { release_id: target.releaseId });
-    } catch {
-      // Counter is best-effort and must never block downloads.
-    }
-  }
-
-  if (hasServiceRoleKey()) {
-    const { data, error } = await supabase.storage
-      .from(bucket)
-      .createSignedUrl(target.filePath, 60, { download: target.fileName });
-
-    if (error || !data?.signedUrl) {
-      return {
-        ok: false,
-        code: "storage_error",
-        message: "Failed to create a signed download URL from Supabase Storage.",
-      };
-    }
-
-    return {
-      ok: true,
-      url: data.signedUrl,
-      fileName: target.fileName,
-      version: target.version,
-    };
-  }
-
-  const { data } = supabase.storage
-    .from(bucket)
-    .getPublicUrl(target.filePath, { download: target.fileName });
-
-  if (!data?.publicUrl) {
+  const repo = process.env.PGLENS_GITHUB_REPO?.trim() || GITHUB_RELEASE_REPO;
+  const prefix = `https://github.com/${repo}/releases/download/`;
+  if (!target.externalUrl.startsWith(prefix) && !target.externalUrl.startsWith(GITHUB_ALLOWED_DOWNLOAD_PREFIX)) {
     return {
       ok: false,
       code: "storage_error",
-      message: "Failed to resolve the public download URL from Supabase Storage.",
+      message: "Release download URL failed validation.",
     };
   }
 
   return {
     ok: true,
-    url: data.publicUrl,
+    url: target.externalUrl,
     fileName: target.fileName,
     version: target.version,
   };

@@ -267,6 +267,45 @@ describe("PgLens landing page", () => {
     expect(scope.getByText("PgLens-1.0.2-mac-universal.dmg")).toBeInTheDocument();
     expect(scope.queryByText("PgLens-1.0.1-win-x64-portable.exe")).not.toBeInTheDocument();
   });
+
+  it("opens the suggestion & customization popup and submits feedback without login", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/suggestions")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, id: "abc-123" }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(liveRelease), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+
+    render(<PgLensLanding initialRelease={liveRelease} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Open suggestion box/i }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Suggest an improvement")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Customization" }));
+    fireEvent.change(within(dialog).getByLabelText(/Your suggestion or customization idea/i), {
+      target: { value: "Please add custom keyboard shortcuts for switching environments." },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Send suggestion/i }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByText(/saved securely/i)).toBeInTheDocument();
+    });
+
+    const postCall = fetchSpy.mock.calls.find(([u]) => String(u).includes("/api/suggestions"));
+    expect(postCall).toBeDefined();
+  });
 });
 
 describe("Release helpers", () => {

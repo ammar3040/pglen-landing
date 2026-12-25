@@ -9,6 +9,7 @@ import { DatabasePreview } from "@/components/landing/DatabasePreview";
 import { LensReveal } from "@/components/landing/LensReveal";
 import { ScrollStatement } from "@/components/landing/ScrollStatement";
 import { Showcase } from "@/components/landing/Showcase";
+import { SuggestionBox } from "@/components/landing/SuggestionBox";
 import { VersionHistory } from "@/components/landing/VersionHistory";
 import {
   CacheIcon,
@@ -352,6 +353,9 @@ export function PgLensLanding({
               </a>
               <a href="#about" onClick={closeNav}>
                 About
+              </a>
+              <a href="#suggestions" onClick={closeNav}>
+                Suggest
               </a>
               <a href="#faq" onClick={closeNav}>
                 FAQ
@@ -699,6 +703,11 @@ export function PgLensLanding({
             </div>
           </div>
         </section>
+
+        <SuggestionBox
+          detectedPlatform={detectedPlatform}
+          latestVersion={latestVersion}
+        />
 
         <section className="faq-section section container" id="faq" aria-labelledby="faq-title">
           <div className="faq-intro reveal">
